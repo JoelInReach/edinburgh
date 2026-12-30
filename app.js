@@ -1,7 +1,7 @@
 'use strict';
 /* ---------- grund ---------- */
 const $ = (s, r = document) => r.querySelector(s), esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
-const VER = 'ce9de05';
+const VER = 'a58e2b3';
 const CAT = {
   restaurant: { n: 'Restauranger', i: 'utensils', c: '#b3122a' }, cafe: { n: 'Kafé och frukost', i: 'croissant', c: '#a85a00' }, quick: { n: 'Snabbt och gott', i: 'sandwich', c: '#8a6a00' },
   pub: { n: 'Pubar', i: 'beer', c: '#1c5a3c' }, bar: { n: 'Barer och whisky', i: 'martini', c: '#5a2a68' }, music: { n: 'Livemusik', i: 'music', c: '#a32560' },
@@ -113,7 +113,7 @@ const pstyle = p => p.cat === 'util' ? p.k === 'pin' ? { n: 'Plats', i: 'map-pin
 const KIND = [[/pizza/i, 'pizza'], [/fish and|skaldjur|havsmat|ostron/i, 'fish'], [/glass,/i, 'ice-cream-cone'], [/nudlar|dumpling|asiat|japansk bistro/i, 'soup'], [/japansk/i, 'fish'], [/helstekt/i, 'ham'], [/mackor|fralla/i, 'sandwich'], [/pajer/i, 'cake-slice'], [/vegetar|juice/i, 'salad'], [/eld/i, 'flame'], [/kaffe/i, 'coffee'], [/bagel|bageri|tea|tehus/i, 'cake-slice'], [/frukost|brunch/i, 'egg-fried'], [/vinbar|aperitivo/i, 'wine'], [/italien|indisk|avsmakning/i, 'cooking-pot'], [/jazz/i, 'piano'], [/folkmusik|livemusik/i, 'guitar'], [/gastropub|skotsk/i, 'beef']];
 const nearName = p => { const q = [...P.values()].filter(x => x.lat != null).map(x => [crow(p, x), x.name]).sort((a, b) => a[0] - b[0])[0]; return q && q[0] < 400 ? 'Nära ' + q[1] : 'Toalett'; };
 const picon = p => { const k = ['restaurant', 'cafe', 'quick', 'pub', 'bar', 'music'].includes(p.cat) && KIND.find(x => x[0].test(p.sub || '') && (!['pub', 'bar', 'music'].includes(p.cat) || ['wine', 'piano', 'guitar', 'beef'].includes(x[1]))); return k && IC[k[1]] ? k[1] : pstyle(p).i; };
-const thumb = p => p.img ? `<div class="th" style="background-image:url(img/${esc(p.img)}-s.jpg)"></div>` : `<div class="th" style="background:${pstyle(p).c}">${ic(picon(p), 28)}</div>`;
+const thumb = p => p.img ? `<div class="th" style="background-image:url(img/${esc(p.img)}-s.jpg)"></div>` : p.mp ? `<div class="th mp" style="background-image:url(img/m-${esc(p.id)}.jpg)"><i style="background:${pstyle(p).c}">${ic(picon(p), 18)}</i></div>` : `<div class="th" style="background:${pstyle(p).c}">${ic(picon(p), 28)}</div>`;
 function row(p, t, from) {
   const d = dist(p, from), meta = [p.sub, p.price && p.price !== 'Gratis' ? p.price : p.price === 'Gratis' ? 'gratis' : '', p.mich ? 'Michelin' : ''].filter(Boolean).join(' · ');
   return `<button class="row" data-a="place" data-id="${esc(p.id)}">${thumb(p)}<div><h3>${esc(p.name)}</h3><div class="mm">${esc(p.k === 'toilet' && p.sub === 'Toalett' && GM.inside(p.lat, p.lon) && streetName(p) ? 'Vid ' + streetName(p) : p.k === 'toilet' && p.sub === 'Toalett' ? nearName(p) : meta || p.area || '')}</div><div class="st">${stHtml(p, t)}${p.cat === 'util' && p.note ? `<span class="mut"> · ${esc(p.note.toLowerCase())}</span>` : ''}</div></div><div class="wk num">${d.t}<small>${d.u}</small></div></button>`;
@@ -158,13 +158,19 @@ async function wxFetch() {
   } catch { }
 }
 const vary = (p, t) => { let h = 7; for (const c of p.id + t.date + (t.min / 120 | 0)) h = (h * 31 + c.charCodeAt(0)) >>> 0; return h % 12; };
+const sugM = new Map();
 function suggest(t) {
+  const k = (t.min / 120 | 0), q = [t.date, k, JSON.stringify([here().lat, here().lon]), S.been.length].join(); let a = sugM.get(q);
+  if (!a) { a = new Set(); if (k > 3) { let b = new Set(); for (let i = 3; i < k; i++) { const n = new Set(); for (const o of [0, 60, 119]) for (const p of suggestAt({ ...t, min: i * 120 + o }, b)) n.add(p.id); b = n; } a = b; } if (sugM.size > 60) sugM.clear(); sugM.set(q, a); }
+  return suggestAt(t, a);
+}
+function suggestAt(t, avoid) {
   const m = t.min, s = sunOf(t.date), lit = m > toMin(s.rise) - 20 && m < toMin(s.set) - 25, w = wxAt(t), wet = w && w.c >= 51, out = [], used = new Set();
   const want = m < 300 ? ['bar', 'music'] : m < 660 ? [m < 480 ? 'quick' : 'cafe', 'cafe', lit && !wet ? 'view' : m < 480 ? 'quick' : 'sight', lit && !wet ? 'street' : m < 480 ? 'pub' : 'sight'] : m < 870 ? ['quick', lit && !wet ? 'view' : 'sight', 'restaurant', 'sight'] : m < 1020 ? [lit && !wet ? 'view' : 'sight', 'sight', 'pub', 'cafe'] : m < 1290 ? ['restaurant', 'pub', 'bar', 'music'] : ['music', 'bar', 'pub'];
   for (const c of want) {
     const l = [...P.values()].filter(p => p.cat === c && !used.has(p.id) && !S.been.includes(p.id) && !p.nosug && !(p.out && wet) && !(p.early && m >= 540) && !(p.lit && !lit)).map(p => ({ p, s: status(p, t), d: dist(p) })).filter(x => ['open'].includes(x.s.k) && !x.d.far && x.d.sec < 2400 && (x.s.enter == null || x.s.enter > x.d.sec / 60 + 5) && (x.s.air || x.s.left >= Math.max(45, (p => p.cat === 'sight' ? (p.dur || 60) * .8 : 60)(x.p)) + x.d.sec / 60));
     l.sort((a, b) => (a.d.sec / 60 + vary(a.p, t) + a.p.rank * 1.5 + (okDay(a.p, t.date) ? 0 : 6)) - (b.d.sec / 60 + vary(b.p, t) + b.p.rank * 1.5 + (okDay(b.p, t.date) ? 0 : 6)));
-    if (l[0]) { used.add(l[0].p.id); out.push(l[0].p); }
+    const f = l.find(x => !avoid.has(x.p.id)) || l[0]; if (f) { used.add(f.p.id); out.push(f.p); }
   }
   return out;
 }
@@ -172,9 +178,11 @@ function nextUp(t) {
   const all = []; for (const [d] of DAYS) for (const x of dayItems(d)) all.push({ ...x, d });
   const di = d => DAYS.findIndex(q => q[0] === d), T = di(t.date) * 1440 + t.min, abs = (x, q) => di(x.d) * 1440 + toMin(q), l = all.filter(x => x.fix).map(x => { const a = abs(x, x.t); let e = x.e ? abs(x, x.e) : a + 30; if (e < a) e += 1440; return { ...x, a, z: e }; });
   const cur = l.filter(x => T >= x.a && T < x.z).pop(); if (cur) return { ...cur, on: 1 };
-  const nx = l.find(x => x.a >= T && x.a - T < 1200); if (nx) return nx;
-  return all.filter(x => !x.fix && x.d === t.date && toMin(x.t) >= t.min - 10)[0];
+  const nx = l.find(x => x.a >= T && x.a - T < 1200); const pl = all.filter(x => !x.fix && x.d === t.date && toMin(x.t) >= t.min - 10)[0];
+  return nx && nx.d === t.date ? nx : pl || nx;
 }
+const inFest = t => { const x = nextUp(t); return !!(x && x.on && x.icon === 'party-popper'); };
+const festNow = t => { const P5 = D.prac.street_party.program, q = x => (toMin(x.time) + 1440 - 720) % 1440, n = (t.min + 1440 - 720) % 1440, i = P5.findIndex(x => q(x) > n), a = i < 0 ? P5.length : i; return `<p class="mut" style="margin-bottom:6px">Går ni ut från festen kommer ni inte in igen.</p>${P5.slice(Math.max(0, a - 1), a + 2).map(x => `<div style="display:grid;grid-template-columns:56px 1fr;gap:10px;padding:10px 0;border-top:1px solid var(--line)"><b>${dot(x.time)}</b><span>${esc(dot(x.text))}</span></div>`).join('')}<button class="lst" data-a="info" data-k="party">Allt om gatufesten ${ic('arrow-right', 18)}</button>`; };
 V.nu = () => {
   const n = now(), t = at(), dd = dayOf(t.date), h = here(), w = wxAt(t), li = light(t), wd = w ? WX(w.c) : ['', 'cloud'], v = $('#nu'), y = v.scrollTop;
   const sign = h === S.gps ? streetName(h) || 'Edinburgh' : h.name, nx = nextUp(t), ph = t.date === '2026-12-31' && t.min > 1080 ? 'fest' : phase(t), ev = [...(prevIso(t.date) ? eventsOn(prevIso(t.date)).filter(e => e.start && e.end && toMin(e.end) < toMin(e.start) && t.min < toMin(e.end)) : []), ...eventsOn(t.date).filter(e => !e.start || toMin(e.end || e.start) + (e.end ? 0 : 60) > t.min || toMin(e.end || '23:59') < toMin(e.start))].slice(0, 4);
@@ -184,7 +192,7 @@ V.nu = () => {
   <div class="sky"><div><b>${ic(wd[1], 19)}${w ? w.t + '°' : ''}</b><span>${wd[0]}</span></div><div><b>${ic('wind', 19)}${w ? w.w + ' m/s' : ''}</b><span>${w ? 'byar ' + w.g : ''}</span></div><div><b>${ic(li[2], 19)}</b><span>${li[0]}<br>${li[1]}</span></div></div>
   ${nx ? `<button class="next" data-a="${nx.fix ? 'booking' : nx.ev ? 'event' : nx.id ? 'place' : 'godays'}" data-i="${esc(nx.key || '')}" data-id="${esc(nx.ev || nx.id || '')}">${ic(nx.icon || (nx.fix ? 'ticket' : 'calendar-days'), 28)}<div><b>${esc(nx.name)}</b><span>${nx.on ? 'Pågår' + (nx.e ? ' till ' + dot(nx.e) : '') : (nx.d === t.date ? 'I dag ' : esc(dayOf(nx.d)[4]) + ' ') + dot(nx.t)}${nx.place ? ', ' + esc(nx.place) : ''}</span></div></button>` : ''}
   <div class="sec"><h2>Vad vill ni göra?</h2><div class="front">${TILES.map(([k]) => { const c = tileOf(k), q = cnt(k); return `<button data-a="cat" data-k="${k}" style="background:${c.c}">${ic(c.i, 26)}${q ? `<em>${q} ${q === 1 ? 'öppen' : 'öppna'}</em>` : ''}<b>${c.n}</b></button>`; }).join('')}</div><p class="sm mut" style="margin-top:8px">Siffran är hur många som bör ha öppet inom 20 minuters promenad.</p></div>
-  <div class="sec"><h2>Passar just nu</h2>${suggest(t).map(p => row(p, t)).join('') || '<p class="mut">Inget säkert öppet i närheten just nu. Titta i kategorierna.</p>'}</div>
+  <div class="sec"><h2>${inFest(t) ? 'På gatufesten' : 'Passar just nu'}</h2>${inFest(t) ? festNow(t) : suggest(t).map(p => row(p, t)).join('') || '<p class="mut">Inget säkert öppet i närheten just nu. Titta i kategorierna.</p>'}</div>
   ${ev.length ? `<div class="sec"><h2>Händer ${t.now ? 'i dag' : esc(dd[4].toLowerCase())}</h2>${ev.map(evRow).join('')}<button class="lst" data-a="events">Allt som händer ${ic('arrow-right', 18)}</button></div>` : ''}
   ${S.fav.length ? `<div class="sec"><h2>Sparade</h2>${pick('fav').sort((a, b) => dist(a).sec - dist(b).sec).slice(0, 5).map(p => row(p, t)).join('')}${S.fav.length > 5 ? `<button class="lst" data-a="cat" data-k="fav">Alla sparade ${ic('arrow-right', 18)}</button>` : ''}</div>` : ''}
   ${installBox()}</div>`;
@@ -207,7 +215,7 @@ function catPage(key) {
     el.innerHTML = bar(c.n, `<button class="ib" data-x="map" aria-label="Visa på kartan">${ic('map', 23)}</button>`) + `<div class="wrap"><p class="sm mut" style="padding:12px 0 8px">Gångtid från ${esc(hereName())}. <button data-a="setpos" style="text-decoration:underline;min-height:28px">Ändra</button></p>
     ${util ? '' : `<div class="chips a"><button class="chip ${st.sort === 'near' ? 'on' : ''}" data-x="near">Närmast</button><button class="chip ${st.sort === 'best' ? 'on' : ''}" data-x="best">Bäst först</button><button class="chip ${st.open ? 'on' : ''}" data-x="open" aria-pressed="${st.open}">${st.open ? ic('check', 16) : ''}Öppet</button>${areas.length > 1 ? areas.map(a => `<button class="chip ${st.area === a ? 'on' : ''}" data-x="area" data-v="${esc(a)}">${esc(a)}</button>`).join('') : ''}</div>
     <div class="chips b" style="margin-top:7px"><button class="chip ${st.m === 'now' ? 'on' : ''}" data-x="when" data-v="now">Nu</button>${DAYS.map(d => `<button class="chip ${st.m !== 'now' && (st.d || base.date) === d[0] ? 'on' : ''}" data-x="day" data-v="${d[0]}">${d[2]} ${d[3]}</button>`).join('')}${WHEN.slice(1).map(([m, n]) => `<button class="chip ${st.m === m ? 'on' : ''}" data-x="when" data-v="${m}">${n}</button>`).join('')}</div>`}
-    ${key === 'toilet' && !l.some(x => ['open', 'soon'].includes(x.s.k)) ? `<p style="font-weight:650;padding:6px 0 4px">Vi vet ingen offentlig toalett som är öppen nu. Säkrast är att gå på en pub, ett kafé eller en restaurang som har öppet.</p><button class="btn" data-a="cat" data-k="pub" style="margin:8px 0">${ic('beer', 19)}Visa öppna pubar</button>` : ''}<div style="margin-top:8px">${l.map(x => row(x.p, t)).join('') || `<div class="empty">Inget vi vet är öppet då.</div>`}</div>
+    ${key === 'toilet' && inFest(t) ? '<p style="font-weight:650;padding:6px 0 4px">Är ni inne på gatufesten? Fråga personalen var toaletterna finns. Går ni ut kommer ni inte in igen.</p>' : key === 'toilet' && !l.some(x => ['open', 'soon'].includes(x.s.k)) ? `<p style="font-weight:650;padding:6px 0 4px">Vi vet ingen offentlig toalett som är öppen nu. Säkrast är att gå på en pub, ett kafé eller en restaurang som har öppet.</p><button class="btn" data-a="cat" data-k="pub" style="margin:8px 0">${ic('beer', 19)}Visa öppna pubar</button>` : ''}<div style="margin-top:8px">${l.map(x => row(x.p, t)).join('') || `<div class="empty">Inget vi vet är öppet då.</div>`}</div>
     ${!util && full > l.length ? `<button class="btn w" style="width:100%;margin-top:14px" data-x="open">Visa även ${full - l.length} som är stängda eller där tiden är okänd</button>` : ''}
     ${util ? `<p class="sm mut" style="margin-top:14px">Vanliga tider från OpenStreetMap, inte kontrollerade för nyår. Många har stängt eller kortare tid på helgdagarna 1 och 4 januari.</p>` : `<p class="sm mut" style="margin-top:14px">”Brukar” betyder att stället inte har skrivit något om nyår. Ring innan ni går långt.</p>`}</div>`;
     const A = $('.chips.a', el), B = $('.chips.b', el); if (A) A.scrollLeft = yy; if (B) B.scrollLeft = y2;
@@ -358,7 +366,7 @@ function index() {
   if (IDX) return IDX; const mk = (o, name, kw, txt) => ({ ...o, n: ((w) => w.length > 1 ? [...w, w.join('')] : w)(words(name)), k: words(kw), x: words(txt) });
   return IDX = [...[...P.values()].map(p => mk({ p, r: p.rank }, p.name, [p.sub, KW[p.cat], p.area, p.kw, p.outl ? 'outlander' : '', p.mich ? 'michelin' : '', /gratis/i.test(p.price || '') ? 'gratis' : ''].join(' '), [p.why, p.order, p.tip, p.addr].join(' '))),
   ...D.util.map(p => mk({ p, u: 1, r: 60 }, p.name, KW[p.k], p.sub)), ...D.prac.events.map(e => mk({ e, r: 40 }, e.name, 'evenemang händer ' + e.place, e.why)),
-  ...[...D.prac.transport.map((x, i) => ['t' + i, x.title, x.facts.join(' ')]), ...D.prac.practical.map((x, i) => ['p' + i, x.title, x.facts.join(' ')]), ['party', 'Gatufesten på nyårsafton', D.prac.street_party.gates + ' ' + D.prac.street_party.bring], ['dagar', 'Väder, soluppgång och solnedgång', ''], ['ord', 'Ord ni kommer höra', D.prac.words.map(w => w.word).join(' ')]].map(([k, n, x]) => mk({ info: k, name: n, r: 5 }, n, ({ t1: 'tram tåg', t2: 'buss flygbuss', t4: 'taxi uber bil' })[k] || (/^Pengar/.test(n) ? 'valuta växla kurs pund kronor kort kontant' : /^Akut/.test(n) ? 'polis ambulans brand läkare nödnummer 999' : ''), x)),
+  ...[...D.prac.transport.map((x, i) => ['t' + i, x.title, x.facts.join(' ')]), ...D.prac.practical.map((x, i) => ['p' + i, x.title, x.facts.join(' ')]), ['party', 'Gatufesten på nyårsafton', D.prac.street_party.gates + ' ' + D.prac.street_party.bring], ['dagar', 'Väder, soluppgång och solnedgång', ''], ['ord', 'Ord ni kommer höra', D.prac.words.map(w => w.word).join(' ')]].map(([k, n, x]) => mk({ info: k, name: n, r: 5 }, n, ({ t1: 'tram tåg', t2: 'buss flygbuss', t4: 'taxi uber bil' })[k] || (k === 'dagar' ? 'regn sol temperatur grader blåst vind prognos mörkt ljust' : /^Pengar/.test(n) ? 'valuta växla kurs pund kronor kort kontant' : /^Akut/.test(n) ? 'polis ambulans brand läkare nödnummer 999' : ''), x)),
   ...D.walks.flatMap((w, i) => w.stops.map((q, j) => mk({ w: i, j, q, r: 50 }, q.name, 'promenad ' + w.title, '')))];
 }
 function find(text, add) {

@@ -110,3 +110,5 @@ input.f,textarea.f{width:100%;min-height:50px;border:1.5px solid var(--line);bac
 #boot .plate{width:min(300px,78vw);box-shadow:none}
 @media(min-width:760px){.front{grid-template-columns:repeat(4,minmax(0,1fr))}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
+.th.mp i{width:32px;height:32px;border-radius:50%;display:grid;place-items:center;border:2px solid #fff;box-shadow:0 1px 4px #0004}
